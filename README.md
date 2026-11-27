@@ -12,7 +12,7 @@ Petal needs Python 3.12 on Windows (x64) or Linux (x86_64). Download the wheel f
 [Releases](https://github.com/coincidentdata/petal/releases), then install it with its dependencies:
 
 ```
-pip install petal-0.1.0-cp312-cp312-win_amd64.whl
+pip install petal-0.1.1-cp312-cp312-win_amd64.whl
 ```
 
 or put the `petal` command on your path with `uv tool install <wheel>`.
@@ -50,5 +50,5 @@ petal render plate.pet --view top     # a PNG of the parts
 - [Modeling guide](docs/guide.md): how to write models well.
 - [Modeling reference](docs/api/modeling.md): sketches, solids, references, assemblies.
 - [Drawing reference](docs/api/drawing.md): sheets, views, sections, dimensions and GD&T.
-- [Backend API](docs/api/backend.md): `petal serve`, an HTTP service that builds models for other programs.
+- [Backend API](docs/api/backend.md): `petal backend`, which builds models for another program that runs it.
 - [Examples](examples/).

@@ -10,9 +10,8 @@ script; the backend notices, rebuilds, and tells the handle's owner. The API nev
 
 - **Reads are current.** Every read through a handle checks the file on disk and rebuilds first
   if it changed, so a read right after a save never returns a stale model.
-- **Builds are ready before anyone asks.** At startup the backend builds every file with its
-  default parameters in the background, and it keeps every open handle up to date. Opening a
-  file and reading its build therefore take a few milliseconds.
+- **Open handles stay current.** A file is built when it is first opened, and the backend keeps
+  every open handle's build up to date in the background, so a read is usually a cache hit.
 - **Builds are incremental.** Each operation's shape is cached in memory and on disk by a hash
   of its inputs, so a rebuild computes only the operations that changed.
 
@@ -23,10 +22,23 @@ the chat. Clients pass in what they need, such as the camera for a render. The V
 calls it (frontend). Scripts, tests and other
 frontends can use it the same way.
 
-## Starting it
+## Running it
 
-Run `PETAL_TOKEN=<secret> petal serve <workspace> --port <port>`. The backend listens on
-127.0.0.1 only, and every request carries `Authorization: Bearer <secret>`.
+`petal backend <workspace>` (or `python -m petal backend <workspace>`) runs it as the caller's
+child process, with no server, port or token; `--no-cache` keeps shapes in memory only. Each
+line it reads on stdin is a call, and each line it writes on stdout is a reply or an event, one
+JSON object a line:
+
+```json
+{"id": 7, "call": "open", "args": {"file": "bracket.pet", "params": {"holes": 4}}}
+{"reply": 7, "value": {"handle": "h3", "file": "bracket.pet", "version": 12, ...}}
+{"reply": 8, "error": "no such file: missing.pet"}
+{"event": {"type": "model", "handle": "h3", "file": "bracket.pet", "version": 13, "error": null}}
+```
+
+Calls are answered as they finish, so replies can come in another order than the calls; `reply`
+is the call's `id`. What models print, and Petal's own errors, go to stderr. The backend exits
+when its stdin closes.
 
 ## Conventions
 
@@ -35,28 +47,26 @@ Run `PETAL_TOKEN=<secret> petal serve <workspace> --port <port>`. The backend li
 - A camera is `{"position": [x, y, z], "target": [x, y, z], "up": [x, y, z], "fov": 35}`.
   `fov` is the vertical field of view in degrees.
 - `view` is a named direction: `iso`, `top`, `bottom`, `front`, `back`, `left` or `right`.
-- Errors return `{"error": message}` with one of these statuses:
-  - 400: bad input, or a path outside the workspace.
-  - 401: missing or wrong token.
-  - 404: no such file or handle.
-  - 409: the request named a build `version` that the file has since replaced.
+- Files (exports, drawing sheets, renders) are base64 in `data`, with the `version` of the build
+  they came from.
+- An error is a reply's `error`: bad input, no such file or handle, a path outside the
+  workspace, an unknown call or argument, or a `version` the file has since rebuilt past.
 
-## Endpoints
+## Calls
 
-| Method | Path | Body | Returns |
-|---|---|---|---|
-| GET | `/api/workspace` | | `{root}`: the folder served |
-| PUT | `/api/workspace` | `{root}` | `{root}`. Serves another folder: every handle closes (each announced as `closed`), builds are forgotten, the shape cache stays |
-| POST | `/api/handles` | `{file, params?}` | `{handle, ...build info}`. Opens the file, building it unless its build is current: nothing is built before it is opened |
-| GET | `/api/handles` | | `{handles: [{handle, file, params}]}` |
-| GET | `/api/handles/{handle}` | | `{handle, ...build info}` |
-| DELETE | `/api/handles/{handle}` | | `{closed: handle}` |
-| GET | `/api/handles/{handle}/export?format=step\|stl&body=` | | The file, with the build's version in a `Petal-Version` header. `body` is needed only when the model has several bodies |
-| GET | `/api/handles/{handle}/pick?kind=&body=&origin=x,y,z&direction=x,y,z&radius=&spread=&hidden=&skip=` or `?drawing=&sheet=&view=&at=x,y&margin=&version=` | | What a ray picks, see [Picks](#picks) |
-| GET | `/api/handles/{handle}/frame?view=iso` | | A camera that frames the whole model from `view` |
-| POST | `/api/handles/{handle}/render` | `{camera, width?, height?}` | PNG, rendered headless |
-| GET | `/api/handles/{handle}/drawing?name=&sheet=1&format=svg\|pdf\|png\|dxf` | | One sheet of a drawing, see [Drawings](#drawings). `name` is needed only when the model has several drawings |
-| GET | `/api/events` | | Server-sent events, see below |
+| Call | Args | Value |
+|---|---|---|
+| `folder` | | `{root}`: the folder served |
+| `move` | `root` | `{root}`. Serves another folder: every handle closes (each announced as `closed`), builds are forgotten, the shape cache stays |
+| `open` | `file, params?` | `{handle, ...build info}`. Opens the file, building it unless its build is current: nothing is built before it is opened |
+| `handles` | | `[{handle, file, params}]` |
+| `info` | `handle` | `{handle, ...build info}` |
+| `close` | `handle` | `null` |
+| `export` | `handle, format, body?` | `{data, version}`: `format` is `step` or `stl`; `body` is needed only when the model has several bodies |
+| `pick` | `handle, kind, body, origin, direction, radius?, spread?, hidden?, skip?` or `handle, drawing, sheet?, view, at, margin?, version` | What a ray picks, see [Picks](#picks) |
+| `frame` | `handle, view` | A camera that frames the whole model from `view` |
+| `render` | `handle, camera, width, height` | A PNG, rendered headless, base64 |
+| `drawing` | `handle, format, name?, sheet?` | `{data, version}`: one sheet (1 unless given) as `svg`, `pdf`, `png` or `dxf`, see [Drawings](#drawings). `name` is needed only when the model has several drawings |
 
 `params` overrides the defaults of the file's `model()` function. The same file can be open
 on several handles with different parameters.
@@ -104,13 +114,13 @@ made them.
 ## Showing a model
 
 A viewer reads each body's STEP export and meshes it itself, as finely as it likes. The export
-carries the build's `version` in its `Petal-Version` header, so a viewer can tell that the
-build info and every body's export came from the same build.
+carries the build's `version`, so a viewer can tell that the build info and every body's export
+came from the same build.
 
 ## Picks
 
 A pick is a ray: what the user clicked, kept as where they looked from, which way, and how far
-around it the click reaches. `/pick` casts one on a body and says what it picks:
+around it the click reaches. `pick` casts one on a body and says what it picks:
 
 - `kind=face`: the face it starts on or first crosses.
 - `kind=edge` or `vertex`: the edge or vertex nearest it within its reach.
@@ -123,21 +133,21 @@ far its traced curves may stray.
 
 The ray is given in either of two ways:
 
-- **In 3D:** `kind`, `body`, `origin=x,y,z`, `direction=x,y,z`, and its reach: `radius` (mm)
+- **In 3D:** `kind`, `body`, `origin` and `direction` (`[x, y, z]`), and its reach: `radius` (mm)
   plus `spread` (mm per mm along it), both 0 by default. A viewer sends the ray from its eye
   through the pointer with the `spread` of the pixels it snaps within, a cone, so a click
-  reaches as far on screen at any zoom. Items behind a face don't count unless `hidden=true`.
-  `skip=0,2` lists parts of an assembly (numbered as its STEP export orders them) the ray
+  reaches as far on screen at any zoom. Items behind a face don't count unless `hidden` is true.
+  `skip` (`[0, 2]`) lists parts of an assembly (numbered as its STEP export orders them) the ray
   passes through, as if they weren't there: a viewer sends those it shows see-through or hides.
 - **On a drawing:** `drawing`, `sheet` (1 by default), `view` (its index, as `data-view` gives
-  it), `at=x,y`, the click in sheet mm from the bottom left, and `margin`, how far it reaches in
+  it), `at` (`[x, y]`), the click in sheet mm from the bottom left, and `margin`, how far it reaches in
   sheet mm (0 by default). The ray is the view's line of sight there, from in front of the part,
   with the margin at the view's scale as its `radius`, and `hidden` as the view draws hidden
   lines. It looks for an edge or a silhouette, whichever is nearer. In a section, it goes
   through what the cut part shows there and starts at the cut: a line the cut drew on a face
   picks that face (`kind=face`, or `silhouette` where the face turns away there). Pass the
-  sheet's `version`; if the file has been rebuilt since, the response is a 409, because the
-  sheet may have moved.
+  sheet's `version`; if the file has been rebuilt since, the call is refused, because the sheet
+  may have moved.
 
 A ray stays meaningful when the model changes, so a client keeps the ray, not what it picked,
 and casts it again on each build. A ray given in 3D needs no `version`.
@@ -174,7 +184,7 @@ and casts it again on each build. A ray given in 3D needs no `version`.
 ## Drawings
 
 A model returns drawings next to its bodies. Each sheet is drawn when the model builds, so reading
-one is quick, and the response carries the build's version in a `Petal-Version` header.
+one is quick, and the reply carries the build's `version`.
 
 - `svg` is what the VS Code extension shows. It is sized in mm (`width="420mm"`, `viewBox="0 0 420 297"`).
   Each view is a `<g class="view" data-view="i">`, in the order of the build info's `views`.
@@ -191,12 +201,10 @@ Sheet coordinates are mm from the sheet's bottom-left corner, y up. The SVG flip
 
 ## Events
 
-`GET /api/events` is a `text/event-stream`. Each event is one line, `data: <json>`,
-followed by a blank line.
+Events come on stdout between the replies, each `{"event": {...}}`.
 
 | `type` | Fields | When |
 |---|---|---|
-| `hello` | `handles` | On connect |
 | `building` | `handle, file` | An open handle's model started building again: its file, or one it imports, changed |
 | `model` | `handle, file, version, error` | An open handle's model was rebuilt because its file changed |
 | `closed` | `handle` | A handle was closed |

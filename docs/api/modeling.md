@@ -475,6 +475,6 @@ petal render plate.pet --view iso --size 1200x900 -o plate.png
 Renders a PNG.
 
 ```
-petal serve . --port 8765
+petal backend .
 ```
-Runs the [backend](backend.md) for the VS Code extension. `--no-cache` keeps shapes in memory only, for any command.
+Runs the [backend](backend.md) for the VS Code extension, which starts it: calls on stdin, replies and events on stdout. `--no-cache` keeps shapes in memory only, for any command.

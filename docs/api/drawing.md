@@ -866,7 +866,7 @@ petal build plate.py -f pdf -f svg -f png -f dxf
 A PDF with a page per sheet; SVG, PNG and DXF with a file per sheet (`drawing-1.svg`, `drawing-2.svg`, ...).
 
 ```
-GET /api/handles/{handle}/drawing?name=drawing&sheet=2&format=svg
+{"id": 4, "call": "drawing", "args": {"handle": "h1", "name": "drawing", "sheet": 2, "format": "svg"}}
 ```
 One sheet from the [backend](backend.md).
 
