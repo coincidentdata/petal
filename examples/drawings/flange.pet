@@ -1,0 +1,49 @@
+"""DN80 PN16 weld-neck flange drawn to ISO in first-angle projection: a half section, the bolt circle and a
+position tolerance on the bolt holes."""
+
+import math
+
+from petal import FRONT, ISO, ISO_TITLE_BLOCK, X, XZ, Z, circle_through, drawing, edge, face, sketch_on
+
+
+def model(od=200.0, thickness=20.0, raised_d=138.0, raised_h=3.0, hub_d=105.0, hub_h=40.0, bore_d=89.0, bolts=8, bolt_d=18.0, pcd=160.0):
+    side = sketch_on(XZ)  # x is the radius, y the height
+    gasket, raised, back, rim, front_face, hub, hub_end, bore = side.polygon([
+        (bore_d / 2, -raised_h), (raised_d / 2, -raised_h), (raised_d / 2, 0), (od / 2, 0),
+        (od / 2, thickness), (hub_d / 2, thickness), (hub_d / 2, thickness + hub_h), (bore_d / 2, thickness + hub_h),
+    ])
+    flange = side.revolve(axis=Z, through=(0, 0, 0))
+    flange = flange.fillet(edge(front_face, hub), radius=6)
+
+    drill = sketch_on(face(front_face).of(flange))
+    holes = [drill.circle(center=(pcd / 2 * math.cos(a), pcd / 2 * math.sin(a)), radius=bolt_d / 2)
+             for a in (math.pi * (i + 0.5) * 2 / bolts for i in range(bolts))]
+    flange = flange.cut(drill, through=True)
+    flange = flange.chamfer(edge(hub_end, bore), distance=2)
+
+    sheet = drawing(size="A3", scale="1:2", title="Weld-neck flange", number="FL-080", material="EN 1.4404",
+                    projection="first", title_block=ISO_TITLE_BLOCK, aligned_text=True, zones=(8, 6), zone_start="top left",  # ISO 129-1, 7200, 5457
+                    callouts={"count": "<n>× <>", "chamfer": "<size> × <angle>", "through": "<>"},
+                    captions={"section": "<letter>-<letter>", "detail": "<letter>", "auxiliary": "<letter>", "scale": " (<scale>)"},
+                    lines={"cutting": (0.18, (8, 1.5, 1.5, 1.5))}, sizes={"cutting_end": 6})  # ISO 128-44's cutting line
+    front = sheet.view(flange, FRONT, at=(120, 245)).break_out(around=face(bore), half=X)
+    plan = front.projected("top", gap=50)  # below the front view: first-angle projection
+    sheet.view(flange, ISO, at=(320, 190))
+
+    a = front.datum(face(gasket))
+    b = front.diameter(face(bore), fit="H7").datum()
+    front.diameter(face(rim))
+    front.diameter(face(raised))
+    front.diameter(face(hub))
+    front.distance(face(gasket), face(hub_end))
+    front.distance(face(back), face(front_face))
+    front.distance(face(gasket), face(back))
+    front.radius(face(edge(front_face, hub)))
+    front.chamfer(face(edge(hub_end, bore)))
+    front.finish(face(gasket), "Ra 3.2", removal=True)
+
+    plan.diameter(circle_through([face(h) for h in holes]), kind="basic")
+    plan.hole([face(h) for h in holes]).frame(position=0.5, diameter=True, mmc=True, datums=[a, b])
+    plan.angle(face(holes[0]), face(holes[1]), around=face(bore), kind="basic")
+    sheet.note(["BREAK SHARP EDGES 0.3"], at=(230, 54), anchor="bottom left")
+    return {"flange": flange, "drawing": sheet}

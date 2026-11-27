@@ -1,0 +1,39 @@
+"""A skewed notch cut across the top front edge of a block, after KittyCAD discussion #501:
+one cut makes three new faces and eight new edges, and splits an existing edge in two.
+Every face and edge below is named by what made it."""
+
+from petal import XY, Plane, edge, face, sketch_on
+
+
+def model(size=20.0, notch=6.0, depth=11.0, radius=1.0, soften=0.5):
+    base = sketch_on(XY)
+    block = base.rectangle(corner=(0, 0), width=size, height=size)
+    part = base.extrude(length=size)
+
+    # The cutter is sketched on a tilted plane above the front edge and cut down into the block.
+    cutter = sketch_on(Plane(origin=(size / 2, -6, size + 6), normal=(0.25, -0.5, 0.7)))
+    sides = cutter.rectangle(center=(0, 0), width=notch, height=size)
+    part = part.cut(cutter, depth=depth)
+
+    # Faces, each named by what made it.
+    top = face(base.end)  # the block's top
+    front = face(block.bottom)  # the block's front
+    left_wall = face(sides.left)  # the three faces the cut made
+    right_wall = face(sides.right)
+    floor = face(cutter.end)
+    # sides.top and sides.bottom pass outside the block, so they made no faces.
+
+    # Edges, each named by the faces that meet there.
+    split_edge = edge(front, top)  # one reference, two pieces: the notch cut it in two
+    inner_corners = [edge(left_wall, floor), edge(right_wall, floor)]
+    outline = [edge(cut_face, outer) for cut_face in (left_wall, right_wall, floor) for outer in (top, front)]
+    # edges(floor) is every edge around the floor; the eight new edges are
+    # edges(left_wall), edges(right_wall) and edges(floor) together.
+
+    # Tell the pieces of a split apart by what each one is adjacent to.
+    left_piece = split_edge.adjacent(left_wall)
+    right_piece = split_edge.adjacent(right_wall)
+
+    rounded = part.fillet(left_piece, radius=radius).fillet(right_piece, radius=radius / 2).fillet(inner_corners, radius=radius)
+    softened = part.fillet(outline, radius=soften)
+    return {"rounded": rounded, "softened": softened.translate(x=1.5 * size)}

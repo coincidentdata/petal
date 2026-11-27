@@ -1,0 +1,17 @@
+"""Names on an imported STEP part, still found after the part is edited. Check: the bolt hole at
+0 degrees (+x) is chamfered and the others are not, the hub's top rim is filleted, and a slot is
+cut across the hub's top, sketched on that face after the fillet changed it."""
+
+from petal import face_at, edge_at, imported, sketch_on
+
+
+def model():
+    flange = imported("flange.step").names(
+        hub_top=face_at((20, 0, 30)),
+        hub_rim=edge_at((35, 0, 30)),
+        bolt=edge_at((52.5, 0, 12)),
+    )
+    edited = flange.chamfer(flange.named("bolt"), distance=1.5).fillet(flange.named("hub_rim"), radius=3)
+    slot = sketch_on(edited.named("hub_top"))
+    slot.rectangle(center=(0, 20), width=40, height=6)
+    return edited.cut(slot, depth=4)

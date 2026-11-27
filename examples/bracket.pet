@@ -1,0 +1,56 @@
+"""Mounting bracket, drawn from its corner: a plate with mounting holes and a bored boss."""
+
+from petal import FRONT, ISO, XY, Z, drawing, edge, edges, face, sketch_on
+
+
+def model(
+    width=100.0,
+    depth=50.0,
+    thickness=6.0,
+    corner=6.0,
+    boss_d=24.0,
+    boss_h=14.0,
+    bore_d=12.0,
+    holes=3,
+    hole_d=5.0,
+    margin=8.0,
+    bevel=1.0,
+):
+    center = (width / 2, depth / 2)
+    pitch = (width - 4 * margin) / (holes - 1)
+
+    base = sketch_on(XY)
+    outline = base.rectangle(corner=(0, 0), width=width, height=depth)
+    bore = base.circle(center=center, radius=bore_d / 2)
+    mounting = [base.circle(center=(margin + i * pitch, y), radius=hole_d / 2) for i in range(holes) for y in (margin, depth - margin)]
+    plate = base.extrude(length=thickness)
+    plate = plate.fillet([edge(a, b) for a, b in outline.corners()], radius=corner)
+
+    top = sketch_on(face(base.end).of(plate))
+    boss = top.circle(center=center, radius=boss_d / 2)
+    top.circle(center=center, radius=bore_d / 2)
+    part = plate + top.extrude(length=boss_h)
+    part = part.chamfer(edges(face(top.end)), distance=bevel)
+
+    sheet = drawing(size="A3", zones=(8, 6), title="Mounting bracket", number="BR-100", material="6061-T6 aluminum")
+    front = sheet.view(part, FRONT, at=(120, 130))
+    plan = front.projected("top", gap=35)
+    cut = front.section(through=face(bore), along=Z, gap=40)
+    rim = cut.detail(around=(center[0], center[1] + boss_d / 2, thickness + boss_h), radius=4, scale="2:1", at=(320, 120))  # the boss's chamfered rim
+    sheet.view(part, ISO, at=(320, 220))
+
+    plan.distance(face(outline.left), face(outline.right))
+    plan.distance(face(outline.bottom), face(outline.top))
+    plan.distance(face(outline.left), face(mounting[0]))
+    plan.distance(face(mounting[0]), face(mounting[2]))
+    plan.distance(face(outline.bottom), face(mounting[0]))
+    bottom = front.datum(face(base.start))
+    plan.hole([face(hole) for hole in mounting]).frame(position=0.1, diameter=True, mmc=True, datums=[bottom])
+    plan.radius(face(edge(outline.left, outline.bottom)), text="<> TYP")
+    front.distance(face(base.start), face(base.end))
+    front.distance(face(base.start), face(top.end))
+    cut.diameter(face(boss))
+    plan.hole(face(bore), fit="H7")
+    rim.chamfer(face(edge(face(top.end), face(boss))))
+    sheet.note(["BREAK SHARP EDGES 0.2 MAX"], at=(230, 50), anchor="bottom left")  # above the title block
+    return {"bracket": part, "drawing": sheet}

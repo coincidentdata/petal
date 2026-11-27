@@ -1,0 +1,11 @@
+"""A STEP file of a whole assembly (the clamp example, exported) comes in as one body of all its
+solids. Check: the clamp shows every part where it was; the jaw, taken out of it by a point on
+its top face, sits alone 80 mm in front of the clamp."""
+
+from petal import face_at, imported
+
+
+def model():
+    clamp = imported("clamp.step")
+    jaw = clamp.piece(face_at((70, 25, 37)))
+    return {"clamp": clamp, "jaw": jaw.translate(y=-80)}

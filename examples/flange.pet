@@ -1,0 +1,22 @@
+"""Hub flange: a revolved half-section with a filleted hub and a bolt circle."""
+
+import math
+
+from petal import XY, XZ, Z, edge, sketch_on
+
+
+def model(od=120.0, bore=40.0, thickness=12.0, hub_d=70.0, hub_h=30.0, root=4.0, bolts=6, bolt_d=10.0, bolt_circle=95.0):
+    # Half-section on XZ: x is the radius, y is the height.
+    section = sketch_on(XZ)
+    bottom, rim, shoulder, hub, top, inside = section.polygon([
+        (bore / 2, 0), (od / 2, 0), (od / 2, thickness),
+        (hub_d / 2, thickness), (hub_d / 2, hub_h), (bore / 2, hub_h),
+    ])
+    flange = section.revolve(axis=Z, through=(0, 0, 0))
+    flange = flange.fillet(edge(shoulder, hub), radius=root)
+
+    holes = sketch_on(XY)
+    for i in range(bolts):
+        angle = 2 * math.pi * i / bolts
+        holes.circle(center=(bolt_circle / 2 * math.cos(angle), bolt_circle / 2 * math.sin(angle)), radius=bolt_d / 2)
+    return flange.cut(holes, through=True)

@@ -1,0 +1,51 @@
+"""Clamping lever drawn to ISO: two bosses joined by a thinner arm with rounds where they meet,
+a full section as the front view, a removed section across the arm, and an end view with the
+tapped set-screw hole."""
+
+from petal import ISO, ISO_TITLE_BLOCK, TOP, X, XY, Y, Plane, drawing, edge, face, sketch_on
+
+
+def model(centers=120.0, hub_d=40.0, hub_bore=20.0, eye_d=24.0, eye_bore=10.0, height=16.0, arm=8.0, arm_width=16.0):
+    bosses = sketch_on(XY)
+    hub = bosses.circle(center=(0, 0), radius=hub_d / 2)
+    eye = bosses.circle(center=(centers, 0), radius=eye_d / 2)
+    lever = bosses.extrude(length=height)
+
+    web = sketch_on(XY.offset((height - arm) / 2))
+    near_side, eye_end, far_side, hub_end = web.polygon([(0, -arm_width / 2), (centers, -arm_width / 2), (centers, arm_width / 2), (0, arm_width / 2)])
+    lever = lever + web.extrude(length=arm)
+    lever = lever.fillet([edge(near_side, hub), edge(far_side, hub), edge(near_side, eye), edge(far_side, eye)], radius=6)
+
+    bores = sketch_on(face(bosses.end).of(lever))
+    bore = bores.circle(center=(0, 0), radius=hub_bore / 2)
+    pin = bores.circle(center=(centers, 0), radius=eye_bore / 2)
+    lever = lever.cut(bores, through=True)
+    tap = sketch_on(Plane(origin=(-hub_d / 2, 0, height / 2), normal=(-1, 0, 0)))
+    screw = tap.circle(center=(0, 0), radius=2.1)  # the M5 tap drill: the thread is drawn on it
+    lever = lever.cut(tap, depth=(hub_d - hub_bore) / 2)
+    lever = lever.chamfer([edge(bore, bosses.start), edge(bore, bosses.end)], distance=1)
+
+    sheet = drawing(size="A3", title="Clamping lever", number="LV-120", material="EN-GJS-400-15",
+                    decimals=1, projection="first", title_block=ISO_TITLE_BLOCK, aligned_text=True, zones=(8, 6), zone_start="top left",  # ISO 129-1, 7200, 5457
+                    callouts={"count": "<n>× <>", "chamfer": "<size> × <angle>", "through": "<>"},
+                    captions={"section": "<letter>-<letter>", "detail": "<letter>", "auxiliary": "<letter>", "scale": " (<scale>)"},
+                    lines={"cutting": (0.18, (8, 1.5, 1.5, 1.5))}, sizes={"cutting_end": 6})  # ISO 128-44's cutting line
+    plan = sheet.view(lever, TOP, at=(150, 200))
+    front = plan.section(through=face(bore), along=X, gap=30)
+    across = plan.section(through=(centers / 2, 0, height / 2), along=Y, at=(330, 225))  # a removed section, apart from the plan
+    end = plan.projected("left", gap=30)
+    sheet.view(lever, ISO, at=(330, 110))
+
+    plan.distance(face(bore), face(pin), tolerance=0.1)
+    plan.diameter(face(hub))
+    plan.diameter(face(eye))
+    plan.diameter(face(bore), fit="H7")
+    plan.diameter(face(pin), fit="H8")
+    plan.radius([face(edge(near_side, hub)), face(edge(far_side, hub)), face(edge(near_side, eye)), face(edge(far_side, eye))])
+    front.distance(face(bosses.start), face(bosses.end))
+    end.hole(face(screw), thread="M5x0.8 - 6H")
+    front.chamfer([face(edge(bore, bosses.start)), face(edge(bore, bosses.end))])
+    across.distance(face(web.start), face(web.end))
+    across.distance(face(near_side), face(far_side))
+    sheet.note(["UNSPECIFIED ROUNDS R1"], at=(230, 54), anchor="bottom left")
+    return {"lever": lever, "drawing": sheet}

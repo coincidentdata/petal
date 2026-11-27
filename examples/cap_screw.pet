@@ -1,0 +1,16 @@
+"""Socket head cap screw, without its thread: the head's underside at the origin, the shank down -Z."""
+
+from petal import XY, face, sketch_on
+
+
+def model(length=30.0, d=6.0, head_d=10.0, head_h=6.0, socket=5.0):
+    head = sketch_on(XY)
+    head.circle(center=(0, 0), radius=head_d / 2)
+    screw = head.extrude(length=head_h)
+    shank = sketch_on(XY)
+    shank.circle(center=(0, 0), radius=d / 2)
+    screw = screw + shank.extrude(length=-length)
+    key = sketch_on(face(head.end).of(screw))
+    key.regular_polygon(center=(0, 0), radius=socket / 2 / 0.866, sides=6)
+    screw = screw.cut(key, depth=head_h / 2)
+    return screw.properties(number=f"ISO 4762 M{d:g} X {length:g}", title="SOCKET HEAD CAP SCREW", material="CLASS 12.9").frames(seat=face(head.start))

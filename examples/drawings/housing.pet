@@ -1,0 +1,58 @@
+"""Machined housing in inches: a pocket, counterbored mounting holes, reamed dowel holes and tapped
+holes in the pocket floor. Ordinate dimensions, an offset section and a revision table on the
+first sheet; a detail of the counterbore and a shaded view on the second."""
+
+from petal import FRONT, ISO, XY, Y, drawing, edge, face, sketch_on
+
+IN = 25.4
+
+
+def model(width=6.0, depth=4.0, height=1.25, pocket_depth=0.5):
+    base = sketch_on(XY)
+    outline = base.rectangle(corner=(0, 0), width=width * IN, height=depth * IN)
+    corners = [(x * IN, y * IN) for x in (0.5, width - 0.5) for y in (0.5, depth - 0.5)]
+    mounting = [base.circle(center=c, radius=0.281 / 2 * IN) for c in corners]
+    dowels = [base.circle(center=(x * IN, depth / 2 * IN), radius=0.25 / 2 * IN) for x in (0.5, width - 0.5)]
+    block = base.extrude(length=height * IN)
+
+    spot = sketch_on(face(base.end).of(block))
+    for c in corners:
+        spot.circle(center=c, radius=0.438 / 2 * IN)
+    block = block.cut(spot, depth=0.25 * IN)
+
+    cavity = sketch_on(face(base.end).of(block))
+    pocket = cavity.rectangle(center=(width / 2 * IN, depth / 2 * IN), width=4 * IN, height=2.5 * IN)
+    block = block.cut(cavity, depth=pocket_depth * IN)
+    block = block.fillet([edge(a, b) for a, b in pocket.corners()], radius=0.25 * IN)
+
+    tapping = sketch_on(XY.offset((height - pocket_depth) * IN))
+    tapped = [tapping.circle(center=(x * IN, depth / 2 * IN), radius=0.159 / 2 * IN) for x in (2.0, 4.0)]
+    block = block.cut(tapping, depth=0.38 * IN)
+    block = block.chamfer([edge(side, base.end) for side in (outline.left, outline.right, outline.bottom, outline.top)], distance=0.03 * IN)
+
+    common = dict(size="ANSI B", title="Housing", number="HSG-6040", revision="A", material="6061-T651 ALUMINUM",
+                  finish="CLEAR ANODIZE", units="in", decimals=3, leading_zero=False, signed_zero=True, zones=(8, 5))  # ASME's inch practice
+    sheet = drawing(scale="1:2", **common)
+    front = sheet.view(block, FRONT, at=(110, 100))
+    plan = front.projected("top", gap=35)
+    front.projected("right", hidden=True, gap=35)
+    cut = plan.section(through=[face(mounting[0]), face(tapped[0])], along=Y, gap=75)
+    second = drawing(**common)
+    cut.detail(around=(0.5 * IN, 0.5 * IN, height * IN), radius=0.4 * IN, scale="4:1", sheet=second, at=(130, 150))
+    second.view(block, ISO, at=(320, 160), shaded=True)
+
+    a = front.datum(face(base.start))
+    b = plan.datum(face(outline.left))
+    c = plan.datum(face(outline.bottom))
+    plan.distance(face(outline.left), [face(mounting[0]), face(pocket.left), face(tapped[0]), face(tapped[1]), face(pocket.right), face(mounting[2]), face(outline.right)], ordinate=True)
+    plan.distance(face(outline.bottom), [face(mounting[0]), face(pocket.bottom), face(dowels[0]), face(pocket.top), face(mounting[1]), face(outline.top)], ordinate=True)
+    plan.hole([face(m) for m in mounting]).frame(position=0.010, diameter=True, mmc=True, datums=[a, b, c])
+    plan.hole([face(d) for d in dowels], tolerance=(0.0005, 0), decimals=4).frame(position=0.002, diameter=True, datums=[a, b, c])
+    plan.hole([face(t) for t in tapped], thread="10-32 UNF - 2B", thread_depth=0.31)
+    plan.radius([face(edge(p, q)) for p, q in pocket.corners()])
+    front.distance(face(base.start), face(base.end))
+    front.note(face(base.end)).frame(flatness=0.002)
+    cut.distance(face(base.end), face(cavity.end))
+    sheet.table([["REV", "DESCRIPTION", "DATE"], ["A", "INITIAL RELEASE", "2026-11-21"]], title="REVISIONS", at="top right")
+    sheet.note(["REMOVE ALL BURRS", "CHAMFER OUTSIDE TOP EDGES .03 X 45°"], at=(242, 50), anchor="bottom left")
+    return {"housing": block, "drawing": [sheet, second]}

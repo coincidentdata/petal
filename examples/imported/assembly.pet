@@ -1,0 +1,36 @@
+"""Two shaft-and-flange stacks on a base plate, from parts nothing here drew: the flange is a STEP
+file, the shaft an STL in inches. Their faces and edges are named by points on them, the flange gets
+a keyway cut through a named face, and every part is placed by mating named faces and edges."""
+
+from petal import XY, assembly, edge, edge_at, face, face_at, imported, sketch_on
+
+
+def model(turn=30.0):
+    shaft = imported("shaft.stl", units="in").names(
+        shoulder=face_at((8.5, 0, 30)),  # the step's underside between the 12 and 20 mm diameters
+        top=face_at((4, 0, 70)),
+        key=face_at((8, 0, 57.5)),  # the keyway's floor
+    ).properties(number="SH-20", title="SHAFT (STL, INCHES)")
+
+    stock = imported("flange.step").names(
+        hub_top=face_at((20, 0, 30)),
+        hub_rim=edge_at((35, 0, 30)),  # a whole circle: its center stays on the axis once the keyway notches hub_top
+        bore=face_at((10, 0, 20)),
+        bolt=edge_at((52.5, 0, 12)),  # the top edge of the bolt hole at 0 degrees
+    )
+    keyway = sketch_on(stock.named("hub_top"))
+    keyway.rectangle(center=(10, 0), width=4, height=4)
+    flange = stock.cut(keyway, depth=30).properties(number="FL-120", title="FLANGE (STEP)")
+
+    plan = sketch_on(XY)
+    plan.rectangle(corner=(-120, -65), width=240, height=130)
+    holes = [plan.circle(center=(x, 0), radius=6) for x in (-70, 70)]
+    base = plan.extrude(length=15).properties(number="BP-240", title="BASE PLATE")
+
+    stacks = []
+    for hole, angle in zip(holes, (turn, -turn)):
+        rim = edge(face(hole), face(plan.end)).of(base)  # the hole's top edge, facing up
+        on_base = shaft.mate("shoulder", to=rim, kind="revolute", angle=angle)
+        # The flange's hub flush with the shaft's top, turned with it so the keyways line up.
+        stacks += [on_base, flange.mate("hub_rim", to=on_base.named("top"), flip=True, angle=angle)]
+    return assembly(base, *stacks)

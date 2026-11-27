@@ -1,0 +1,50 @@
+"""Drive shaft: a threaded end, a bearing seat with a retaining-ring groove, a collar and a keyed
+end. Drawn broken, with a removed section through the keyway and a detail of the groove; each
+diameter is placed by hand on its own step, the lengths below."""
+
+from petal import FRONT, ISO, X, XY, Z, Plane, drawing, edge, face, sketch_on
+
+
+def model():
+    side = sketch_on(XY)  # x along the shaft, y the radius
+    end, thread, step, seat, groove_in, groove, groove_out, seat_end, shoulder, body, collar_in, collar, collar_out, keyed, far_end, _ = side.polygon([
+        (0, 0), (0, 8), (20, 8), (20, 12.5), (44, 12.5), (44, 11.95), (45.3, 11.95), (45.3, 12.5),
+        (50, 12.5), (50, 15), (230, 15), (230, 18), (245, 18), (245, 14), (300, 14), (300, 0),
+    ])
+    shaft = side.revolve(axis=X, through=(0, 0, 0))
+    shaft = shaft.fillet(edge(body, collar_in), radius=1)
+
+    key = sketch_on(Plane(origin=(0, -14, 0), normal=(0, -1, 0)))  # touching the keyed end, toward the front view; (x, z)
+    lower = key.line(start=(256, -4), end=(288, -4))
+    near = key.tangent_arc(end=(288, 4))
+    upper = key.line(end=(256, 4))
+    far = key.tangent_arc(end=(256, -4))
+    key.close()
+    shaft = shaft.cut(key, depth=4)
+    shaft = shaft.chamfer([edge(end, thread), edge(far_end, keyed)], distance=1)
+
+    sheet = drawing(size="A3", zones=(8, 6), title="Drive shaft", number="DS-300", material="AISI 4140, Q&T 28-32 HRC")
+    front = sheet.view(shaft, FRONT, at=(60, 190), anchor=(0, 0, 0)).broken(along=X, start=70, end=210)  # the threaded end's center there
+    keyway = front.section(through=(272, 0, 0), along=Z, depth=10, gap=30)
+    ring = front.detail(around=(44.65, 0, 12.5), radius=3, scale="5:1", at=(100, 80))
+    sheet.view(shaft, ISO, scale="1:4", at="top right", anchor="top right")
+
+    front.distance(face(end), face(far_end), side="bottom")
+    front.distance(face(end), [face(step), face(groove_in), face(shoulder), face(collar_in), face(collar_out)], side="bottom")
+    front.distance(face(near), face(far), arc="far")
+    front.distance(face(far_end), face(near), arc=(None, "near"))
+    front.diameter(face(thread), thread="M16x1.5 - 6g", at=(10, 0, 30))  # (x along the shaft, 0, height of the value)
+    a = front.diameter(face(seat), tolerance=(0.015, 0.002), fit="k6", at=(32, 0, 44)).datum(at=(38, 0, -19))
+    front.diameter(face(body), at=(62, 0, 44))
+    front.diameter(face(collar), at=(237.5, 0, 30))
+    front.diameter(face(keyed), tolerance=(0, -0.013), fit="h6", at=(286, 0, -34)).frame(runout=0.03, datums=[a])
+    front.radius(face(edge(body, collar_in)))
+    front.chamfer([face(edge(end, thread)), face(edge(far_end, keyed))])
+    front.finish(face(seat), "Ra 0.8", removal=True)
+
+    keyway.distance(face(lower), face(upper), tolerance=(0, -0.036))
+    keyway.distance(face(key.end), face(keyed), arc=(None, "far"), tolerance=(0, -0.2))
+    ring.distance(face(groove_in), face(groove_out), tolerance=(0.14, 0))
+    front.diameter(face(groove), tolerance=(0, -0.21), at=(44.65, 0, 30))
+    sheet.note(["BREAK SHARP EDGES 0.2 MAX"], at=(230, 50), anchor="bottom left")
+    return {"shaft": shaft, "drawing": sheet}

@@ -1,0 +1,38 @@
+"""Bent tube, dimensioned on the path it was swept along: leg lengths, bend radii and the bend
+angle, with the path drawn as a centerline. The bend angle and the slanted leg are placed by
+hand: a point past the first leg's line measures the 60° bend, not the 120° between the legs."""
+
+import math
+
+from petal import ISO, TOP, X, XY, YZ, drawing, face, sketch_on, sketched
+
+
+def model(od=10.0, wall=1.0, bend_r=20.0, turn=60.0, legs=(60.0, 50.0, 40.0)):
+    t = math.radians(turn)
+    path = sketch_on(XY)
+    first = path.line(start=(0, 0), by=(legs[0], 0))
+    bend = path.tangent_arc(by=(bend_r * math.sin(t), bend_r * (1 - math.cos(t))))
+    second = path.line(by=(legs[1] * math.cos(t), legs[1] * math.sin(t)))
+    back = path.tangent_arc(by=(bend_r * math.sin(t), bend_r * (1 - math.cos(t))))
+    third = path.line(by=(legs[2], 0))
+
+    ring = sketch_on(YZ)
+    outside = ring.circle(center=(0, 0), radius=od / 2)
+    inside = ring.circle(center=(0, 0), radius=od / 2 - wall)
+    tube = ring.sweep(along=path)
+
+    sheet = drawing(size="A4", zones=(6, 4), title="Bent tube", number="TB-010", material="E235 TUBE 10 X 1")
+    plan = sheet.view(tube, TOP, at=(150, 108))
+    end = plan.projected("left", gap=25)
+    sheet.view(tube, ISO, scale="1:2", at=(284, 197), anchor="top right")
+
+    plan.distance(sketched(first.start), sketched(third.end), along=X, kind="reference", decimals=1, rounding="half up")  # derived from the legs and bends
+    plan.distance(sketched(first), sketched(third), kind="reference", decimals=1, rounding="half up")
+    plan.distance(sketched(first))
+    plan.distance(sketched(second), at=(74, 41, 0))  # beside the leg, up and left of it
+    plan.distance(sketched(third))
+    plan.radius([sketched(bend), sketched(back)])
+    plan.angle(sketched(first), sketched(second), at=(98, 15, 0))  # between the first leg's line, drawn on, and the second
+    end.diameter(face(outside))
+    end.diameter(face(inside))
+    return {"tube": tube, "drawing": sheet}

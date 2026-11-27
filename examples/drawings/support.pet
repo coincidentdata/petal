@@ -1,0 +1,48 @@
+"""Angle support with a leg leaning out at 30°: an auxiliary view shows the leg and its hole true
+size, and the outside corner is dimensioned to where its faces would meet."""
+
+import math
+
+from petal import FRONT, ISO, XZ, Plane, drawing, edge, face, sharp, sketch_on
+
+
+def model(length=80.0, width=40.0, thickness=8.0, leg=60.0, lean=30.0, hole_d=12.0, hole_at=35.0, bolt_d=9.0):
+    s, c = math.sin(math.radians(lean)), math.cos(math.radians(lean))
+    up, inward = (-s, c), (c, s)  # along the leg, and across it toward the inside
+    top_out = (leg * up[0], leg * up[1])
+    top_in = (top_out[0] + thickness * inward[0], top_out[1] + thickness * inward[1])
+    corner = (top_in[0] + (thickness - top_in[1]) / up[1] * up[0], thickness)
+
+    side = sketch_on(XZ)
+    bottom, end, base_top, leg_in, leg_end, leg_out = side.polygon([(0, 0), (length, 0), (length, thickness), corner, top_in, top_out])
+    part = side.extrude(length=-width)
+    part = part.fillet(edge(base_top, leg_in), radius=6).fillet(edge(bottom, leg_out), radius=10)
+
+    deck = sketch_on(face(base_top).of(part))
+    bolts = [deck.circle(center=(length - 25, y), radius=bolt_d / 2) for y in (width / 2 - 10, width / 2 + 10)]
+    part = part.cut(deck, through=True)
+    at = (hole_at * up[0], width / 2, hole_at * up[1])
+    drill = sketch_on(Plane(origin=at, normal=(-inward[0], 0, -inward[1])))
+    hole = drill.circle(center=(0, 0), radius=hole_d / 2)
+    part = part.cut(drill, through=True)
+
+    sheet = drawing(size="A3", zones=(8, 6), title="Angle support", number="SP-080", material="S355 STEEL")
+    front = sheet.view(part, FRONT, at=(205, 165))
+    plan = front.projected("top", gap=30)
+    aux = front.projected(face(leg_out), gap=30)
+    sheet.view(part, ISO, at=(355, 235), scale="1:2")
+
+    front.angle(face(base_top), face(leg_in))
+    front.distance(sharp(bottom, leg_out), face(end))
+    front.distance(sharp(bottom, leg_out), face(leg_end))
+    front.distance(face(bottom), face(base_top))
+    front.distance(face(leg_in), face(leg_out))
+    front.radius(face(edge(base_top, leg_in)))
+    front.radius(face(edge(bottom, leg_out)))
+    plan.distance(face(side.start), face(side.end))
+    plan.distance(face(end), face(bolts[0]))
+    plan.distance(face(bolts[0]), face(bolts[1]))
+    plan.hole([face(b) for b in bolts])
+    aux.hole(face(hole))
+    aux.distance(face(leg_end), face(hole))
+    return {"support": part, "drawing": sheet}

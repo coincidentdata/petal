@@ -1,0 +1,11 @@
+"""One STL read twice: an STL holds no units, so the model says which. Check: the shaft read as
+inches is 70 mm long (the real part); read as millimetres it is 2.76 mm long, beside it."""
+
+from petal import imported
+
+
+def model():
+    return {
+        "inches": imported("shaft.stl", units="in"),
+        "millimetres": imported("shaft.stl", units="mm").translate(x=30),
+    }

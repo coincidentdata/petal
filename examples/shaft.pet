@@ -1,0 +1,25 @@
+"""Stepped shaft: a revolved profile with a shoulder fillet, a keyway, and a cross hole chamfered
+only where the drill goes in."""
+
+from petal import XZ, Plane, Z, edge, sketch_on
+
+
+def model(small_d=12.0, large_d=20.0, shoulder_at=30.0, length=70.0, key_width=4.0, key_length=15.0, pin_d=3.0):
+    section = sketch_on(XZ)  # x is the radius, y the height
+    bottom_end, small, shoulder, large, top_end, axis = section.polygon([
+        (0, 0), (small_d / 2, 0), (small_d / 2, shoulder_at),
+        (large_d / 2, shoulder_at), (large_d / 2, length), (0, length),
+    ])
+    shaft = section.revolve(axis=Z, through=(0, 0, 0))
+    shaft = shaft.fillet(edge(shoulder, small), radius=1)
+
+    key = sketch_on(Plane(origin=(large_d / 2, 0, 0), normal=(1, 0, 0)))  # touching the large step; (y, z)
+    key.rectangle(center=(0, length - 5 - key_length / 2), width=key_width, height=key_length)
+    shaft = shaft.cut(key, depth=2)
+
+    drill = sketch_on(Plane(origin=(0, -large_d, 0), normal=(0, -1, 0)))  # in front of the shaft; (x, z)
+    pin = drill.circle(center=(0, shoulder_at / 2), radius=pin_d / 2)
+    shaft = shaft.cut(drill, through=True)
+    # The hole meets the small step twice, at identical-looking edges; the entry is the one toward the drill.
+    shaft = shaft.chamfer(edge(pin, small).toward(drill.start), distance=0.3)
+    return shaft.chamfer([edge(bottom_end, small), edge(top_end, large)], distance=0.5)

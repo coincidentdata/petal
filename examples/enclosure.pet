@@ -1,0 +1,30 @@
+"""Electronics enclosure: a hollow rounded box with corner screw bosses, plus a separate lid."""
+
+from petal import XY, edge, sketch_on
+
+
+def rounded_block(plane, corner, width, depth, height, radius):
+    sketch = sketch_on(plane)
+    outline = sketch.rectangle(corner=corner, width=width, height=depth)
+    block = sketch.extrude(length=height)
+    return block.fillet([edge(a, b) for a, b in outline.corners()], radius=radius)
+
+
+def model(width=90.0, depth=60.0, height=35.0, wall=2.5, corner=6.0, boss_d=8.0, screw_d=2.8, lid=3.0, gap=12.0):
+    posts = [(x, y) for x in (corner, width - corner) for y in (corner, depth - corner)]
+    floor = XY.offset(wall)
+
+    shell = rounded_block(XY, (0, 0), width, depth, height, corner)
+    cavity = rounded_block(floor, (wall, wall), width - 2 * wall, depth - 2 * wall, height, corner - wall)
+    bosses, screws = sketch_on(floor), sketch_on(XY.offset(height))
+    for post in posts:
+        bosses.circle(center=post, radius=boss_d / 2)
+        screws.circle(center=post, radius=screw_d / 2)
+    base = (shell - cavity + bosses.extrude(length=height - wall)).cut(screws, depth=height - wall - 4)
+
+    cover = sketch_on(XY.offset(height + gap))
+    outline = cover.rectangle(corner=(0, 0), width=width, height=depth)
+    for post in posts:
+        cover.circle(center=post, radius=screw_d / 2 + 0.4)
+    top = cover.extrude(length=lid)
+    return {"base": base, "lid": top.fillet([edge(a, b) for a, b in outline.corners()], radius=corner)}

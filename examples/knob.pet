@@ -1,0 +1,28 @@
+"""Control knob: revolved body with a flared skirt, rounded top, grip flutes and a D-shaft bore."""
+
+import math
+
+from petal import XY, XZ, Z, edge, face, sketch_on
+
+
+def model(diameter=30.0, height=18.0, skirt=3.0, top_round=3.0, flutes=18, flute_d=3.0, shaft_d=6.0, flat=1.0):
+    r = diameter / 2
+    section = sketch_on(XZ)
+    bottom, flare, slope, side, top, axis = section.polygon([(0, 0), (r + skirt, 0), (r + skirt, 2), (r, 4), (r, height), (0, height)])
+    knob = section.revolve(axis=Z, through=(0, 0, 0))
+    knob = knob.fillet(edge(side, top), radius=top_round)
+
+    grooves = sketch_on(XY.offset(height))
+    for i in range(flutes):
+        angle = 2 * math.pi * i / flutes
+        grooves.circle(center=(r * math.cos(angle), r * math.sin(angle)), radius=flute_d / 2)
+    knob = knob.cut(grooves, depth=height - 4)
+
+    # D-shaped shaft bore, cut up from the bottom face: a circle with one flat side.
+    flat_y = shaft_d / 2 - flat
+    half = math.sqrt((shaft_d / 2) ** 2 - flat_y**2)
+    shaft = sketch_on(face(bottom).of(knob))
+    shaft.line(start=(-half, flat_y), end=(half, flat_y))
+    shaft.arc(through=(0, -shaft_d / 2), end=(-half, flat_y))
+    shaft.close()
+    return knob.cut(shaft, depth=height - 4)

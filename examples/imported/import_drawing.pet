@@ -1,0 +1,27 @@
+"""A drawing of an imported STEP part, dimensioned from faces named by points on it. Check: a front
+and a top view; the outside, hub and bore diameters, the plate and overall heights, and one bolt
+hole's diameter, each measured from the part."""
+
+from petal import FRONT, TOP, drawing, face_at, imported
+
+
+def model():
+    flange = imported("flange.step").names(
+        outside=face_at((60, 0, 6)),
+        hub=face_at((35, 0, 20)),
+        bore=face_at((10, 0, 20)),
+        bottom=face_at((0, 30, 0)),
+        plate_top=face_at((0, 55, 12)),  # between two bolt holes
+        hub_top=face_at((20, 0, 30)),
+        bolt=face_at((52.5, 0, 6)),  # the wall of the hole at 0 degrees
+    )
+    sheet = drawing(size="A3", title="Flange (imported)", number="FL-120")
+    front = sheet.view(flange, FRONT, at=(130, 230))
+    top = front.projected("bottom")
+    front.diameter(flange.named("outside"))
+    front.diameter(flange.named("hub"))
+    front.diameter(flange.named("bore"))
+    front.distance(flange.named("bottom"), flange.named("plate_top"))
+    front.distance(flange.named("bottom"), flange.named("hub_top"))
+    top.diameter(flange.named("bolt"))
+    return {"flange": flange, "drawing": sheet}

@@ -1,0 +1,56 @@
+"""Clamp: a jaw doweled and screwed to a base, each part mated by its named frames, with its assembly drawing."""
+
+from cap_screw import model as cap_screw
+from petal import FRONT, X, XY, Z, Hatch, assembly, drawing, edge, face, frame, sketch_on, vertex
+
+
+def model(length=100.0, depth=50.0, base_t=12.0, jaw_w=40.0, jaw_h=25.0, pitch=26.0, cbore_d=11.0, cbore_t=6.5):
+    jaw_x = length - jaw_w - 10
+    ys = (depth / 2 - pitch / 2, depth / 2 + pitch / 2)
+
+    plan = sketch_on(XY)
+    outline = plan.rectangle(corner=(0, 0), width=length, height=depth)
+    for y in ys:
+        plan.circle(center=(jaw_x + 25, y), radius=2.5)  # tap drill for the screws
+    pin_hole = plan.circle(center=(jaw_x + 10, depth / 2), radius=3)
+    base = plan.extrude(length=base_t).properties(number="CL-101", title="BASE", material="1018 STEEL")
+    base = base.frames(corner=frame(vertex(face(outline.left), face(outline.bottom), face(plan.end)), z=face(plan.end)),
+                       pin=edge(face(pin_hole), face(plan.start)))  # the pin hole's rim underneath
+
+    side = sketch_on(XY)
+    block = side.rectangle(corner=(0, 0), width=jaw_w, height=depth)
+    clearance = [side.circle(center=(25, y), radius=3.3) for y in ys]
+    side.circle(center=(10, depth / 2), radius=3)
+    jaw = side.extrude(length=jaw_h)
+    top = sketch_on(face(side.end).of(jaw))
+    counterbores = [top.circle(center=(25, y), radius=cbore_d / 2) for y in ys]
+    jaw = jaw.cut(top, depth=cbore_t).properties(number="CL-102", title="JAW", material="1018 STEEL")
+    jaw = jaw.frames(corner=frame(vertex(face(block.left), face(block.bottom), face(side.start)), z=face(side.start)),
+                     screw_1=edge(face(counterbores[0]), face(top.end)), screw_2=edge(face(counterbores[1]), face(top.end)))  # counterbore floors
+    rod = sketch_on(XY)
+    rod.circle(center=(0, 0), radius=3)
+    pin = rod.extrude(length=24).properties(number="ISO 8734 6 X 24", title="DOWEL PIN", material="HARDENED STEEL").frames(end=face(rod.start))
+
+    jaw = jaw.mate("corner", to=base.frame("corner"), shift=(jaw_x, 0))
+    cap = cap_screw(length=30.0)
+    screws = [cap.mate("seat", to=jaw.frame(f"screw_{i}")) for i in (1, 2)]
+    pin = pin.mate("end", to=base.frame("pin"), flip=True)  # flush with the base's underside
+    clamp = assembly(base, jaw, *screws, pin).properties(number="CL-100", title="CLAMP ASSEMBLY")
+
+    sheet = drawing(size="ANSI B", scale=1, title="CLAMP ASSEMBLY", number="CL-100", units="mm",
+                    hatch={base: Hatch((45, 2.5)), jaw: Hatch((135, 2.5)), cap: Hatch((45, 1.2)), pin: Hatch((135, 1.2))})
+    front = sheet.view(clamp, FRONT, at=(100, 170))
+    plan_view = front.projected("top", gap=25)
+    cut = front.section(through=face(clearance[0]).of(jaw), along=Z, uncut=screws, gap=30)
+    front.balloon(base, at=(40, 120))
+    front.balloon(jaw, at=(150, 200))
+    plan_view.balloon(pin, at=(40, 250))
+    cut.balloon(screws[0], at=(215, 200))
+    front.distance(face(outline.left), face(outline.right))
+    front.distance(face(side.start), face(side.end).of(jaw))
+    plan_view.distance(face(block.left), face(clearance[0]).of(jaw), along=X)
+
+    rows = [[item.number, item.quantity, item.properties["number"], item.properties["title"], item.properties["material"]] for item in clamp.items()]
+    sheet.table([["ITEM", "QTY", "PART NUMBER", "DESCRIPTION", "MATERIAL"], *rows], at=(418, 70), anchor="bottom right", header="bottom",
+                title="PARTS LIST", align=["middle", "middle", "start", "start", "start"])
+    return {"clamp": clamp, "drawing": sheet}
